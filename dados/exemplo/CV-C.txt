@@ -1,0 +1,6 @@
+Experiência
+Analista de sistemas | 2024–2025
+Escrevi consultas SQL para o financeiro.
+Ainda não implantei aplicações com Docker.
+Formação
+Sistemas • Faculdade Exemplo

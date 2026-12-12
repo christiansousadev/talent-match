@@ -1,0 +1,8 @@
+{
+  "codigo": "V-01", "titulo": "Integrações", "versao": 1,
+  "requisitos": [
+    {"id":"R1","prioridade":"essencial","descricao":"Integrar APIs REST com Python","grupos":[["python"],["api rest","apis rest"]],"acoes":["integrei","integrou","integramos"]},
+    {"id":"R2","prioridade":"essencial","descricao":"Escrever consultas SQL","grupos":[["sql"]],"acoes":["escrevi","desenvolvi","criei"]},
+    {"id":"R3","prioridade":"desejável","descricao":"Implantar aplicações com Docker","grupos":[["docker"]],"acoes":["implantei","publiquei","implantamos"]}
+  ]
+}

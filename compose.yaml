@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_DB: talent, POSTGRES_PASSWORD: local_talent}
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h localhost -U postgres -d talent"]
+      interval: 3s
+      retries: 30
+  api:
+    image: portfolio-talent:local
+    build:
+      context: .
+      args: {SEMANTICO: "${SEMANTICO:-0}"}
+    command: ["sh","-c","alembic upgrade head && exec uvicorn api.main:app --host 0.0.0.0 --port 8121"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:local_talent@db/talent
+      REVISAO_MODELO: "${REVISAO_MODELO:-local-1}"
+      HF_HUB_OFFLINE: "1"
+    volumes: ["./modelos:/modelos:ro"]
+    ports: ["127.0.0.1:8121:8121"]
+    depends_on: {db: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8121/analises')"]
+      interval: 3s
+      retries: 40
+  web:
+    image: portfolio-talent:local
+    pull_policy: never
+    command: ["streamlit","run","web/app.py","--server.port=8521","--server.address=0.0.0.0"]
+    environment: {API_URL: "http://api:8121"}
+    ports: ["127.0.0.1:8521:8521"]
+    depends_on: {api: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8521/_stcore/health')"]
+      interval: 3s
+      retries: 30
+volumes:
+  pg: {}
