@@ -1,12 +1,14 @@
 # TalentMatch
 
-Uma ferramenta para **conferir competências pelo documento de origem**. Selecione uma candidatura, leia os trechos e deixe perguntas para a próxima conversa. O recrutador controla a análise humana. A aplicação não classifica candidatos.
+[![Ler em português (PT-BR)](docs/readme-pt-br.svg)](README.pt-BR.md)
 
-![Matriz com os requisitos da vaga de integrações](docs/tela.png)
+Trace a job requirement back to a sentence in a résumé. TalentMatch links each finding to a page, paragraph or table cell and gives the recruiter a place to record follow-up questions. The system evaluates document coverage. Hiring decisions stay with the reviewer.
 
-## Reproduzir a avaliação local
+![Streamlit matrix of the three résumés against requirements R1 to R3, with the selected source text](docs/tela.png)
 
-Use Docker Desktop com Compose v2 em uma máquina com Docker para Linux. No PowerShell, abra a pasta deste repositório. O primeiro build baixa imagens e pacotes. A busca por regras funciona com CPU e dados locais, sem contas de IA.
+## Run the local demo
+
+Use Docker Desktop with Linux containers and Compose v2. Run these commands in PowerShell from the repository root. The first build downloads packages. The default rules engine runs on CPU with the included Portuguese samples.
 
 ~~~powershell
 docker compose build api
@@ -15,28 +17,35 @@ docker compose exec -T api python -m scripts.demo --modo regras
 docker compose exec -T api python -m pytest -q
 ~~~
 
-Abra **http://localhost:8521**. A documentação da API está em http://localhost:8121/docs. Escolha CV-A, depois R3. Leia “Pretendo estudar Docker”, registre “Em que contexto você já utilizou Docker?” e confirme a nota após recarregar. O arquivo somente-imagem.pdf aparece na fila manual.
+Open the [review screen](http://127.0.0.1:8521) or the [interactive API docs](http://127.0.0.1:8121/docs). All names and documents in the demo are fictional.
 
-| Documento | APIs REST + Python | Consultas SQL | Implantação com Docker |
+## Review a Docker claim
+
+1. Select **CV-A.pdf** under **Currículo e método**, then choose **R3** under **Requisito**. The source reads “Pretendo estudar Docker” (I intend to study Docker). This is a plan, so the rule labels it **A confirmar**.
+2. Choose **Pergunta aberta**, enter “Em que contexto você já utilizou Docker?” and click **Registrar revisão**. Reload the page and check that the note remains beside the original text.
+3. Compare **CV-B.docx** for the same requirement. Its table contains a completed deployment. The image-only file `somente-imagem.pdf` goes to **Leitura manual** because no usable passages were extracted.
+
+![Selecting a requirement, reading its source and reviewing the finding](docs/demo.gif)
+
+### Expected results in rules mode
+
+| File | R1 · REST + Python | R2 · SQL | R3 · Docker |
 |---|---|---|---|
 | CV-A.pdf | Direta | Direta | A confirmar |
 | CV-B.docx | A confirmar | Sem menção | Direta |
 | CV-C.pdf | Sem menção | Direta | A confirmar |
 
-O gabarito tem quatro evidências diretas, três menções a confirmar e duas ausências. “Ainda não implantei” exige conferência. “Sem menção” descreve apenas a cobertura do documento. Uma tecnologia pode ter sinônimos e a experiência relevante pode estar fora das seções reconhecidas.
+The [expected matrix](dados/exemplo/gabarito.json) contains four direct matches (**Direta**), three findings to verify (**A confirmar**) and two missing mentions (**Sem menção**). A missing mention only describes the sections read. Vocabulary, headers and incomplete extraction can affect coverage.
 
-![Demonstração da revisão de um requisito](docs/demo.gif)
+## How the evidence is stored
 
-## Como funciona
+- **`POST /documentos`** · Upload a PDF or DOCX as multipart field `arquivo`, up to 5 MB. [Extraction](talent_match/extracao.py) reads up to 20 unencrypted PDF pages with pypdf or traverses DOCX paragraphs and tables with python-docx. Give Portuguese headings such as `Experiência`, `Formação`, `Projetos` and `Conhecimentos` their own lines. Contact filtering is heuristic. Use synthetic files only.
+- **`POST /analises`** · Pass the document hash as `documento` and set `modo` to `regras`. spaCy splits passages into sentences. The [matcher](talent_match/busca.py) checks for all [required term groups and an action verb](dados/exemplo/vaga.json) in the same sentence and rejects direct matches containing configured negation or intent terms.
+- **`GET /analises/{chave}`** · Read the evidence, then append a decision and a 3–1,000 character note with `POST /analises/{chave}/revisoes`. Each note has a timestamp and a simulated reviewer. PostgreSQL stores analyses by document, job definition, method and revision. Rerunning the same import preserves the review history. Alembic applies schema migrations on startup.
 
-1. `POST /documentos` recebe o campo multipart `arquivo`. Pypdf lê até 20 páginas ou python-docx percorre parágrafos e células. Limite de 5 MB. Use os títulos Experiência, Formação, Projetos ou Conhecimentos em linhas próprias. As regras de contato são heurísticas. Use currículos sintéticos.
-2. `POST /analises` recebe `documento` (hash) e `modo`. O spaCy divide o texto em frases. Para o modo regras, os verbos e os grupos obrigatórios constam em [vaga.json](dados/exemplo/vaga.json). Uma afirmação elegível requer todos os grupos, verbo de ação e ausência de intenção ou negação identificada.
-3. `GET /analises/{id}` permite revisar o resultado. A rota `POST /analises/{id}/revisoes` adiciona nota, requisito, data e identidade simulada, preservando as evidências. O Streamlit usa esses mesmos caminhos.
-4. PostgreSQL armazena documentos, análises e revisões. A chave incorpora vaga, hash, método e revisão. A migração Alembic é automática. Os testes HTTP usam um esquema PostgreSQL temporário revertido ao fim.
+## Optional semantic search
 
-## Busca semântica opcional
-
-Coloque em `modelos/encoder/` um snapshot completo de um modelo multilíngue Sentence Transformers, por exemplo `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`. Consulte a licença do modelo escolhido e registre o identificador da revisão baixada. A imagem padrão é menor e funciona só com regras. Para produzir a imagem CPU com o encoder, execute no PowerShell:
+Place a complete multilingual Sentence Transformers snapshot in `modelos/encoder/`, for example `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`. Check its license. Replace the placeholder below with the downloaded revision so cached analyses reflect the weights you used.
 
 ~~~powershell
 $env:SEMANTICO = '1'
@@ -46,6 +55,12 @@ docker compose up -d --wait
 docker compose exec -T api python -m scripts.demo --modo semantico
 ~~~
 
-São exibidas até três sugestões por requisito acima de 0,33 de similaridade de cosseno. Esse limite ilustrativo requer calibração em dados independentes. A recuperação semântica não concede evidência direta. O teste com vetores controlados confere a ordenação. O modelo real depende do snapshot instalado pelo visitante.
+The encoder runs locally on CPU and suggests up to three passages per requirement with cosine similarity ≥ 0.33. Only the rules can grant a direct match. Calibrate this illustrative threshold with independent examples before interpreting it.
 
-As amostras prontas e transcrições estão em [dados/exemplo](dados/exemplo). O [gerador](scripts/gerar_amostras.py) usa ReportLab, Pillow e python-docx. Para encerrar, execute `docker compose down`. O volume preserva as revisões.
+## Validation and shutdown
+
+The [tests](tests/test_talent.py) exercise imports, review persistence, invalid uploads and the manual queue in a temporary PostgreSQL schema. A controlled vector test covers similarity ordering. Real encoder quality depends on the installed model. Browse the [samples and transcripts](dados/exemplo) or inspect the [fixture generator](scripts/gerar_amostras.py), which uses ReportLab, Pillow and python-docx. Run `docker compose down` to stop the services and retain the database volume.
+
+---
+
+[**Developer Christian Sousa**](https://christiansousa.dev)
